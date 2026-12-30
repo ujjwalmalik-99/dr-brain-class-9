@@ -1,0 +1,32 @@
+# After every change: checks everything, and only when all is right puts the files for the app into the branch "live".
+name: Check and publish
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: live
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 tools/build.py | tee report.txt || { { echo '## Something is not right yet'; echo 'The app keeps the last good state.'; echo '```'; grep -E 'FAULT|faults' report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          { echo '## Everything is right'; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          cd live
+          touch .nojekyll
+          git init -q -b live
+          git add -A
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "From ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" live

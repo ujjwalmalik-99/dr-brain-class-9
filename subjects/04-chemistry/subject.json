@@ -1,0 +1,10 @@
+{
+  "id": "chemistry",
+  "title": "Chemistry",
+  "hindi": "रसायन विज्ञान",
+  "about": "Elements, atoms, reactions",
+  "icon": "flask",
+  "colour": "#6440BD",
+  "names": true,
+  "series": "chemistry"
+}

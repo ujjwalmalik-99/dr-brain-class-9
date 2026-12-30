@@ -1,0 +1,5 @@
+/* The book of this class. The app already has a finished look for everything that README.md names (h1, h2, p, table, ul, ol, .rule, .yes, .no, .chapter, small, ans).
+   What is written here comes on top of it, for all books of this class. Colours of the paper that the child has chosen:
+   var(--paper)  the paper itself     var(--ink)  the writing     var(--soft)  small writing     var(--line)  thin lines
+   var(--hue)    the colour of the subject, readable on the paper  var(--tint) the same, very light, for areas
+   Sizes only in em or %, never in px: the child can choose the size of the writing itself. */

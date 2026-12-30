@@ -1,0 +1,10 @@
+{
+  "id": "english",
+  "title": "English",
+  "hindi": "इंग्लिश",
+  "about": "Grammar, words, spelling",
+  "icon": "book",
+  "colour": "#1F55C4",
+  "exact": true,
+  "series": "english"
+}

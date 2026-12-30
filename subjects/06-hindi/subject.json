@@ -1,0 +1,11 @@
+{
+  "id": "hindi",
+  "title": "Hindi to English",
+  "hindi": "हिंदी से इंग्लिश",
+  "about": "Whole sentences",
+  "icon": "voice",
+  "colour": "#B8470F",
+  "exact": true,
+  "after": "english",
+  "series": "hindi"
+}

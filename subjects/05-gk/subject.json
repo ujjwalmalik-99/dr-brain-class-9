@@ -1,0 +1,10 @@
+{
+  "id": "gk",
+  "title": "General Knowledge",
+  "hindi": "सामान्य ज्ञान",
+  "about": "India and the world",
+  "icon": "globe",
+  "colour": "#8A5A00",
+  "names": true,
+  "series": "gk"
+}
