@@ -1,4 +1,4 @@
-# Dr Brain School, class 9
+# Dr Brain School, class 9, Uttar Pradesh
 
 This file is written for an AI that adds or changes content. Read it completely before you change anything. People may read it too.
 
@@ -9,14 +9,14 @@ Everything a child of class 9 learns in the app "Dr Brain School" lies in this r
 1. You change files in the branch `main`.
 2. GitHub runs `tools/build.py`. It checks everything: valid files, numbers without a gap, books that match the questions.
 3. Only when nothing is wrong, the finished files go into the branch `live`. **Never touch `live` by hand.** When something is wrong, the children keep the last good state, and the tab *Actions* says in which file and line the mistake is.
-4. At every start the app asks for one tiny file (`check.json`). Only when something changed it fetches the new files, one after the other, and only of points that are open for this child. They stay on the phone and work without internet.
+4. At every start the app asks for one tiny file (`check.json`). Only when something changed it fetches the new files, one after the other, and only of points that are open for this child. They stay on the phone and work without internet. A point that was not opened for 7 days is removed from the phone and comes again when the child opens it.
 
 **Before you say that you are done, run `python tools/build.py --check`.** It needs only Python. Repair every line with `FAULT`. A `note` is advice.
 
 ## The tree
 
 ```
-class.json                          {"class": 9}                 never change it
+class.json                          {"class": 9, "state": "UP"}  only for another state, see below
 subjects/
   01-english/                       one folder for each subject, 01, 02, 03 ... is the order in the app
     subject.json                    name, colour and icon of the subject
@@ -31,6 +31,18 @@ tools/build.py                      the check. Do not change it
 ```
 
 Only the number at the beginning of a folder counts, the words after it are for the reader: small English letters, digits and `-`.
+
+## Which state
+
+Every state of India has a syllabus of its own. **This repository is the syllabus of Uttar Pradesh**, `"state": "UP"` in `class.json`. The app shows a child the lessons of the state in which its school lies.
+
+The lessons of another state get a repository of their own:
+
+1. Copy this repository and name it `dr-brain-class-9-` and the two small letters of the state: `dr-brain-class-9-rj` for Rajasthan, `dr-brain-class-9-mh` for Maharashtra.
+2. Write the state into `class.json`: `{"class": 9, "state": "RJ"}`, and into the first lines of this file.
+3. Change the lessons. When the points of a subject are not the same any more, give it another number in `"series"` of its `subject.json`, for example `"english98"`: a child that moves from one state to the other then begins this subject anew instead of mixing both.
+
+The letters: `AP AR AS BR CG GA GJ HR HP JH KA KL MP MH MN ML MZ NL OD PB RJ SK TN TS TR UP UK WB AN CH DH DL JK LA LD PY`. As long as a state has no repository for a class, its children get the lessons of Uttar Pradesh.
 
 ## The three rules of the numbers
 
@@ -81,6 +93,26 @@ Make the folder `subjects/07-computer/` with `subject.json` and at least one poi
 
 One point is one topic that a child can learn in one or two days. `title` at most 70 letters, simple words. Points that belong together have exactly the same `chapter`.
 
+### How many right answers give a star
+
+Without anything said, the first and the second star ask 120 questions (or half of the point) and need 92 of 100 right, the third asks all and needs 96 of 100. A point may say it itself in `point.json`, or a subject for all its points in `subject.json`:
+
+```json
+{ "title": "States, work and food of India", "chapter": "India", "stars": { "need": 100 }, "all": 180 }
+```
+
+| Name | What the app does |
+|---|---|
+| `stars.need` | the first and the second star: so many right answers give the star. The test ends at once when they are reached, or when they can not be reached any more |
+| `stars.ask` | at most so many questions are asked for it. Without it the whole point |
+| `all` | the third star: so many right answers out of all questions of the point |
+
+With 200 questions and `"need": 100` a child gets the first star with 100 right answers and may make 100 mistakes on the way. The second star asks the questions of the first one again only when there are not enough others.
+
+### When a point opens
+
+3 points of a subject are open at the start. **Every first star, in any open point, opens one more.** Only open points are fetched to the phone.
+
 `questions.json`: a list, **one question in every line**.
 
 ```json
@@ -102,6 +134,7 @@ One point is one topic that a child can learn in one or two days. `title` at mos
 | `idea` | please | the piece of knowledge behind the question |
 | `level` | please | 1 easy, 2 normal, 3 hard |
 | `off` | no | `true`: is not asked any more |
+| `seconds` | no | its own time to answer, 5 to 120 seconds, for a long question. Without it the app takes 5 to 12 seconds, by the length of the text |
 
 ### The tags, and what the app does with them
 

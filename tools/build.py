@@ -16,6 +16,9 @@ ICONS = "book pen voice leaf flask globe bolt star board bell clock music camera
 ARTS = "bubble pencil book planet".split()
 PICTURES = (".webp", ".png", ".jpg", ".jpeg", ".svg")
 HEAVY = 200 * 1024              # a picture is not larger than this
+STATES = {"AP": "Andhra Pradesh", "AR": "Arunachal Pradesh", "AS": "Assam", "BR": "Bihar", "CG": "Chhattisgarh", "GA": "Goa", "GJ": "Gujarat", "HR": "Haryana", "HP": "Himachal Pradesh", "JH": "Jharkhand", "KA": "Karnataka", "KL": "Kerala",
+          "MP": "Madhya Pradesh", "MH": "Maharashtra", "MN": "Manipur", "ML": "Meghalaya", "MZ": "Mizoram", "NL": "Nagaland", "OD": "Odisha", "PB": "Punjab", "RJ": "Rajasthan", "SK": "Sikkim", "TN": "Tamil Nadu", "TS": "Telangana", "TR": "Tripura", "UP": "Uttar Pradesh", "UK": "Uttarakhand", "WB": "West Bengal",
+          "AN": "Andaman and Nicobar", "CH": "Chandigarh", "DH": "Dadra, Nagar Haveli, Daman, Diu", "DL": "Delhi", "JK": "Jammu and Kashmir", "LA": "Ladakh", "LD": "Lakshadweep", "PY": "Puducherry"}
 GAP = "____"
 faults, hints = [], []
 sys.stdout.reconfigure(encoding="utf-8")
@@ -140,13 +143,20 @@ def book(folder, point, asks):
     return re.sub(r"\n\s*", "\n", t).strip()
 
 # ---------------------------------------------------------------- class 7 to 12
+def rule(path, o):
+    """A point, or a subject for all its points, may say itself how many right answers give a star. Faults here, the numbers are fitted to the point later."""
+    s = o.get("stars")
+    if s is not None and (not isinstance(s, dict) or set(s) - {"need", "ask"} or not all(type(v) is int for v in s.values()) or s.get("need", 0) < 5):
+        fault(path, "\"stars\" looks like {\"need\": 100} or {\"need\": 100, \"ask\": 150}, \"need\" is at least 5")
+    a = o.get("all")
+    if a is not None and (type(a) is not int or a < 5): fault(path, "\"all\" is the number of right answers for the third star, at least 5")
 def tags(path, x, where):
     if "idea" in x and not re.fullmatch(r"[a-z0-9-]{2,40}", str(x["idea"])): fault(path, f"{where}\"idea\" has small English letters, digits and -, for example \"capital-assam\"")
     if "level" in x and x["level"] not in (1, 2, 3): fault(path, f"{where}\"level\" is 1 (easy), 2 or 3 (hard), without quotation marks")
     if "off" in x and x["off"] is not True: fault(path, f"{where}\"off\" is only written as true")
 def question(path, x):
     where = f"question {x.get('n')}: "
-    if not keys(path, x, ("n", "q", "right", "wrong"), ("why", "mistakes", "idea", "level", "off"), where): return None
+    if not keys(path, x, ("n", "q", "right", "wrong"), ("why", "mistakes", "idea", "level", "off", "seconds"), where): return None
     q = text(path, x["q"], where + "\"q\"", 320); right = text(path, x["right"], where + "\"right\"", 120); wrong = x["wrong"]; text(path, x.get("why", ""), where + "\"why\"", 400, True); tags(path, x, where)
     if not isinstance(wrong, list) or len(wrong) not in (2, 3): fault(path, where + "\"wrong\" must have 3 answers (2 when a third one makes no sense)"); return None
     for w in wrong: text(path, w, where + "a wrong answer", 120)
@@ -157,12 +167,15 @@ def question(path, x):
         if w not in wrong: fault(path, where + f"\"mistakes\" speaks of {w!r}, which is none of the wrong answers")
         text(path, t, where + "a text in \"mistakes\"", 300)
     out = {"q": q, "a": [right] + wrong}
+    if "seconds" in x:
+        if type(x["seconds"]) is not int or not 5 <= x["seconds"] <= 120: fault(path, where + "\"seconds\" is a number from 5 to 120, without quotation marks")
+        out["s"] = x["seconds"]
     if x.get("why"): out["w"] = x["why"]
     if m: out["m"] = [m.get(w, "") for w in wrong]
     for k, s in (("idea", "i"), ("level", "l")):
         if k in x: out[s] = x[k]
     return {} if x.get("off") else out
-def points(path):
+def points(path, subject):
     """All points of a subject of class 7 to 12."""
     out = []; have = folders(path, 3, "point")
     if not have: fault(path, "a subject needs at least one point, for example the folder 001-first-point")
@@ -170,7 +183,8 @@ def points(path):
         if n != want: fault(path, f"point {want} is missing: the numbers of the folders must be 001, 002, 003 ... without a gap"); break
     for n in sorted(have):
         folder = have[n]; f = os.path.join(folder, "point.json"); p = load(f, dict); g = os.path.join(folder, "questions.json"); l = load(g, list)
-        if p is None or l is None or not keys(f, p, ("title", "chapter"), ()): continue
+        if p is None or l is None or not keys(f, p, ("title", "chapter"), ("stars", "all")): continue
+        rule(f, p)
         text(f, p["title"], "\"title\"", 70); text(f, p["chapter"], "\"chapter\"", 40)
         if not l: fault(g, "there is no question in it"); continue
         if not numbered(g, l, "questions"): continue
@@ -183,7 +197,16 @@ def points(path):
         if None in asks: continue
         if live < 20: fault(g, f"has {live} questions, a point needs at least 20. 250 are best: the five stars are made for them"); continue
         if live < 120: hint(g, f"has {live} questions, 250 are best")
-        t = small({"v": FORMAT, "t": p["title"], "c": p["chapter"], "q": asks, "book": book(folder, p, l)}); out.append((n, [p["title"], p["chapter"], live, sha(t)], t))
+        t = small({"v": FORMAT, "t": p["title"], "c": p["chapter"], "q": asks, "book": book(folder, p, l)}); row = [p["title"], p["chapter"], live, sha(t)]
+        # the stars of this point: its own word counts, else that of the subject
+        stars = p.get("stars", subject.get("stars")); third = p.get("all", subject.get("all"))
+        if isinstance(stars, dict) or type(third) is int:
+            stars = stars if isinstance(stars, dict) else {}; need = stars.get("need", 0); ask = stars.get("ask", 0); third = third if type(third) is int else 0
+            if "stars" in p and need > live: fault(f, f"\"stars\": {need} right answers can not be had from {live} questions")
+            if "all" in p and third > live: fault(f, f"\"all\": {third} right answers can not be had from {live} questions")
+            if need > live // 2: hint(f, f"the second star needs {need} right answers again: with {live} questions some of the first star come back")
+            row += [0, [min(need, live), min(max(ask, need), live) if ask else 0, min(third, live)]]
+        out.append((n, row, t))
     return out
 def words(path):
     """The words from A to Z: one file for each letter."""
@@ -279,10 +302,13 @@ def page(path):
 def main():
     c = load(os.path.join(ROOT, "class.json"), dict) or {}; grade = c.get("class")
     if grade not in range(1, 13): fault(os.path.join(ROOT, "class.json"), "\"class\" is a number from 1 to 12")
+    state = c.get("state")
+    if state not in STATES: fault(os.path.join(ROOT, "class.json"), "\"state\" is the state whose syllabus this is, one of: " + ", ".join(f"{k} {v}" for k, v in STATES.items()))
     young = isinstance(grade, int) and grade < 7; grade = grade or 0; files = {}; subjects = []; ids = {}; root = os.path.join(ROOT, "subjects")
     for n, folder in sorted(folders(root, 2, "subject").items()) if os.path.isdir(root) else []:
         f = os.path.join(folder, "subject.json"); s = load(f, dict)
-        if s is None or not keys(f, s, ("id", "title", "icon", "colour"), ("hindi", "about", "kind", "after", "series", "exact", "names", "art")): continue
+        if s is None or not keys(f, s, ("id", "title", "icon", "colour"), ("hindi", "about", "kind", "after", "series", "exact", "names", "art", "stars", "all")): continue
+        rule(f, s)
         i = s["id"]
         if not re.fullmatch(r"[a-z]{2,12}", str(i)): fault(f, "\"id\" has 2 to 12 small English letters"); continue
         if i in ids: fault(f, f"the id \"{i}\" already belongs to {ids[i]}"); continue
@@ -296,7 +322,7 @@ def main():
         o = {"id": i, "title": s["title"], "icon": s["icon"], "colour": str(s["colour"])[1:].upper(), "kind": kind}
         for k in ("hindi", "about", "after", "exact", "names", "art"):
             if s.get(k): o[k] = s[k]
-        o["series"] = s.get("series", f"{i}{grade}"); l = topics(folder) if young else words(folder) if kind == "words" else points(folder); o["points"] = [x[1] for x in l]
+        o["series"] = s.get("series", f"{i}{grade}"); l = topics(folder) if young else words(folder) if kind == "words" else points(folder, s); o["points"] = [x[1] for x in l]
         for x in l:
             if young:
                 for f2, t in x[2]: files[f"{i}/{x[0]:03d}/{f2}"] = t
@@ -315,14 +341,14 @@ def main():
     if len(hints) > 40: print(f"note   and {len(hints) - 40} more")
     if faults:
         print(); [print("FAULT  " + f) for f in faults[:80]]; print(f"\n{len(faults)} faults. Nothing was changed, the app keeps the last good state."); return 1
-    total = sum(p[2] for s in subjects for p in s["points"]); index = {"v": FORMAT, "class": grade, "subjects": subjects, "files": extra}; t = small(index)
-    check = {"v": FORMAT, "class": grade, "sum": sha(t), "subjects": len(subjects), "points": sum(len(s["points"]) for s in subjects), "questions": total}
+    total = sum(p[2] for s in subjects for p in s["points"]); index = {"v": FORMAT, "class": grade, "state": state, "subjects": subjects, "files": extra}; t = small(index)
+    check = {"v": FORMAT, "class": grade, "state": state, "sum": sha(t), "subjects": len(subjects), "points": sum(len(s["points"]) for s in subjects), "questions": total}
     if "--check" not in sys.argv:
         if os.path.isdir(OUT): shutil.rmtree(OUT)
         for p, d in [*files.items(), ("index.json", t), ("check.json", small(check)), *((f"img/{n}", d) for n, d in images.items())]:
             p = os.path.join(OUT, *p.split("/")); os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, "wb") as f: f.write(d if isinstance(d, bytes) else d.encode("utf-8"))
-    print(f"\nEverything is right. Class {grade}: {check['subjects']} subjects, {check['points']} points, {total} questions, {len(images)} pictures.")
+    print(f"\nEverything is right. Class {grade}, {STATES[state]}: {check['subjects']} subjects, {check['points']} points, {total} questions, {len(images)} pictures.")
     for s in subjects: print(f"   {s['title']}: {len(s['points'])} {'letters' if s['kind'] == 'words' else 'topics' if young else 'points'}, {sum(p[2] for p in s['points'])} questions")
     return 0
 if __name__ == "__main__": sys.exit(main())
