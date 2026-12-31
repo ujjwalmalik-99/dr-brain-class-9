@@ -6,7 +6,7 @@
 Nothing is written when one check fails: the app then keeps the last good state. Every fault says in which file it is and what to do.
 How subjects, points, questions and books are written stands in README.md. Only Python itself is needed.
 """
-import hashlib, html, json, os, re, shutil, sys
+import hashlib, html, io, json, os, re, shutil, sys, urllib.error, urllib.request
 from html.parser import HTMLParser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,6 +16,8 @@ ICONS = "book pen voice leaf flask globe bolt star board bell clock music camera
 ARTS = "bubble pencil book planet".split()
 PICTURES = (".webp", ".png", ".jpg", ".jpeg", ".svg")
 HEAVY = 200 * 1024              # a picture is not larger than this
+HUGE = 8 * 1024 * 1024          # a picture behind a link may be so large: GitHub makes it smaller
+OLD = os.path.join(ROOT, "old")  # what the app reads until now, GitHub puts it there: a picture that came from a link stays the same, also when the other site is gone
 STATES = {"AP": "Andhra Pradesh", "AR": "Arunachal Pradesh", "AS": "Assam", "BR": "Bihar", "CG": "Chhattisgarh", "GA": "Goa", "GJ": "Gujarat", "HR": "Haryana", "HP": "Himachal Pradesh", "JH": "Jharkhand", "KA": "Karnataka", "KL": "Kerala",
           "MP": "Madhya Pradesh", "MH": "Maharashtra", "MN": "Manipur", "ML": "Meghalaya", "MZ": "Mizoram", "NL": "Nagaland", "OD": "Odisha", "PB": "Punjab", "RJ": "Rajasthan", "SK": "Sikkim", "TN": "Tamil Nadu", "TS": "Telangana", "TR": "Tripura", "UP": "Uttar Pradesh", "UK": "Uttarakhand", "WB": "West Bengal",
           "AN": "Andaman and Nicobar", "CH": "Chandigarh", "DH": "Dadra, Nagar Haveli, Daman, Diu", "DL": "Delhi", "JK": "Jammu and Kashmir", "LA": "Ladakh", "LD": "Lakshadweep", "PY": "Puducherry"}
@@ -75,6 +77,7 @@ def folders(path, digits, what):
 images = {}                     # name in live/ -> content
 def picture(path, folder, file):
     """Checks a picture and gives the name under which the app fetches it."""
+    if isinstance(file, str) and re.match(r"https?:", file): return linked(path, file)
     p = os.path.join(folder, "img", file) if isinstance(file, str) else folder
     if not isinstance(file, str) or not re.fullmatch(r"[a-z0-9_-]+\.[a-z]+", file) or not file.endswith(PICTURES): fault(path, f"picture {file!r}: a name has small letters, digits, - and _ and ends with {' '.join(PICTURES)}"); return ""
     if not os.path.isfile(p): fault(path, f"the picture img/{file} is not there"); return ""
@@ -82,6 +85,51 @@ def picture(path, folder, file):
     if len(data) > HEAVY: fault(p, f"has {len(data) // 1024} KB, at most {HEAVY // 1024} KB")
     if file.endswith(".svg") and re.search(rb"<script|https?://(?!www\.w3\.org)", data, re.I): fault(p, "an SVG must not hold scripts or links")
     n = sha(data) + os.path.splitext(file)[1]; images[n] = data; return n
+
+links = {}                      # link -> name in live/
+def kind(d):
+    """What a file is, whatever its name says. Empty: no picture that the app can show."""
+    if d[:8] == b"\x89PNG\r\n\x1a\n": return ".png"
+    if d[:3] == b"\xff\xd8\xff": return ".jpg"
+    if d[:4] == b"RIFF" and d[8:12] == b"WEBP": return ".webp"
+    return ".svg" if re.match(rb"(\xef\xbb\xbf)?\s*<(\?xml|!--|!DOCTYPE svg|svg)", d[:200], re.I) and b"<svg" in d[:20000] else ""
+def smaller(d):
+    """The same picture, at most 1000 px long and light enough. Needs Pillow, which GitHub fetches when there are links. None: it is not here, or it can not read the picture."""
+    try: from PIL import Image, ImageOps
+    except ImportError: return None
+    try:
+        p = ImageOps.exif_transpose(Image.open(io.BytesIO(d))); p = p.convert("RGBA" if "A" in p.getbands() or "transparency" in p.info else "RGB")
+        for size, q in ((1000, 86), (1000, 74), (1000, 58), (800, 54), (600, 48), (440, 40)):
+            o = io.BytesIO(); p.thumbnail((size, size)); p.save(o, "WEBP", quality=q, method=6)
+            if o.tell() <= HEAVY: return o.getvalue()
+    except Exception: pass
+    return None
+def fetch(link):
+    r = urllib.request.Request(link, headers={"User-Agent": "Mozilla/5.0 (compatible; picture-check)", "Accept": "image/*"})
+    with urllib.request.urlopen(r, timeout=20) as a: return a.read(HUGE + 1)
+def linked(path, link):
+    """A picture behind a link is fetched once, here, and belongs to the class from then on. No phone of a child ever asks the other site."""
+    if link in links: return links[link]
+    links[link] = ""; short = link if len(link) < 90 else link[:87] + "..."; look = "--check" in sys.argv
+    if not re.fullmatch(r"https://[^\s\"'<>\\]+", link): fault(path, f"the picture {short}: a link begins with https:// and has no spaces"); return ""
+    try: n = json.load(open(os.path.join(OLD, "links.json"), encoding="utf-8"))[link]; d = open(os.path.join(OLD, "img", n), "rb").read(); assert sha(d) == n.split(".")[0]
+    except Exception: n = ""
+    if not n:
+        try: d = fetch(link)
+        except urllib.error.HTTPError as e: fault(path, f"the picture {short}: the other site does not give it ({e.code}). Take a picture from another place"); return ""
+        except Exception as e:
+            # an AI often works in a place without internet: then GitHub looks at the link
+            (hint if look else fault)(path, f"the picture {short} could not be fetched from here ({type(e).__name__})" + (", GitHub tries it again" if look else "")); return ""
+        if len(d) > HUGE: fault(path, f"the picture {short} has more than {HUGE // 1024 // 1024} MB"); return ""
+        t = kind(d)
+        if not t: fault(path, f"the link {short} opens a web page or something else, not a picture (webp, png, jpg, svg). Open the picture alone in the browser and copy that address"); return ""
+        if t == ".svg" and re.search(rb"<script", d, re.I): fault(path, f"the picture {short} holds a script"); return ""
+        if len(d) > HEAVY:
+            s = smaller(d) if t != ".svg" else None
+            if s: d = s; t = ".webp"
+            else: (hint if look and t != ".svg" else fault)(path, f"the picture {short} has {len(d) // 1024} KB, at most {HEAVY // 1024} KB" + (". GitHub makes it smaller" if look and t != ".svg" else ""))
+        n = sha(d) + t
+    images[n] = d; links[link] = n; return n
 
 # ---------------------------------------------------------------- the book
 VOID = {"br", "img", "hr", "col", "wbr"}
@@ -94,10 +142,10 @@ class Book(HTMLParser):
         if tag not in ALLOWED: self.fault(f"<{tag}> is not allowed in a book")
         for k, v in a.items():
             if k.startswith("on"): self.fault(f"{k} is not allowed: a book has no scripts")
-            if v and re.search(r"(https?:)?//|javascript:|url\(", v) and k != "xmlns": self.fault("a link to the internet does not work in the app. Put pictures into img/")
+            if v and re.search(r"(https?:)?//|javascript:|url\(", v) and k != "xmlns" and not (tag == "img" and k == "src" and v.startswith("https://")): self.fault("a link to the internet does not work in the app, only a picture may have one: <img src=\"https://...\">")
         if tag == "img":
             self.pictures.append((a.get("src", ""), self.getpos()[0]))
-            if not a.get("src", "").startswith("img/"): self.fault("a picture is written <img src=\"img/name.webp\">")
+            if not a.get("src", "").startswith(("img/", "https://")): self.fault("a picture is written <img src=\"img/name.webp\"> or <img src=\"https://...\">")
         q = None
         if "q" in a:
             q = [int(x) if x.isdigit() else 0 for x in (a["q"] or "").split()]
@@ -133,7 +181,8 @@ def book(folder, point, asks):
         for n, line in b.seen.items():
             if not 1 <= n <= len(asks): fault(path, f"line {line}: there is no question {n or '(no number)'}")
         for src, line in b.pictures:
-            if src.startswith("img/"): new = picture(path, folder, src[4:]); t = t.replace(f"\"{src}\"", f"\"img/{new}\"") if new else t
+            new = linked(path, src) if src.startswith("https://") else picture(path, folder, src[4:]) if src.startswith("img/") else ""
+            for s in {src, html.escape(src)} if new else (): t = t.replace(f"\"{s}\"", f"\"img/{new}\"").replace(f"'{s}'", f"'img/{new}'")
         t = re.sub(r"<!--.*?-->", "", t, flags=re.S); seen = b.seen
     else: t = f"<p class=\"chapter\">{esc(point['chapter'])}</p>\n<h1>{esc(point['title'])}</h1>\n"
     # nothing that is asked in the test may be missing in the book
@@ -292,10 +341,48 @@ def topics(path):
     return out
 
 # ---------------------------------------------------------------- everything
+SHOWS = ("do", "big", "mean", "text", "img", "answer", "number", "letter")
+class Layout(HTMLParser):
+    """Is everything there without which no child could answer?"""
+    def __init__(self, path): super().__init__(); self.path = path; self.open = []; self.shows = []; self.answers = 0; self.says = 0
+    def fault(self, what): fault(self.path, f"line {self.getpos()[0]}: {what}")
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs); inside = any(o[1] for o in self.open)
+        if tag in ("html", "head", "body", "iframe", "object", "embed", "link", "meta", "base", "form", "input", "textarea", "select", "video", "audio", "a"): self.fault(f"<{tag}> does not belong here: the page is a <style> and simple blocks, the app does the rest")
+        if "data-say" in a: self.says += 1
+        if "data-answer" in a: self.answers += 1; inside and self.fault("data-answer lies inside another data-answer")
+        s = a.get("data-show")
+        if s is not None:
+            self.shows.append(s)
+            if s not in SHOWS: self.fault(f"data-show=\"{s}\" is not known. There are: {' '.join(SHOWS)}")
+            elif (tag == "img") != (s == "img"): self.fault("data-show=\"img\" stands on an <img>, all others on another tag")
+            elif (inside or "data-answer" in a) != (s in SHOWS[5:]): self.fault(f"data-show=\"{s}\" stands {'inside' if s in SHOWS[5:] else 'outside'} of the block with data-answer")
+            elif "data-answer" in a: self.fault("data-show stands on a tag inside of data-answer, not on the same one")
+        if tag not in VOID and tag not in SHAPES: self.open.append((tag, "data-answer" in a, self.getpos()[0]))
+    def handle_startendtag(self, tag, attrs): self.handle_starttag(tag, attrs); tag in VOID or tag in SHAPES or self.open.pop()
+    def handle_endtag(self, tag):
+        if tag in VOID or tag in SHAPES: return
+        if not self.open or self.open[-1][0] != tag: self.fault(f"</{tag}> closes nothing" + (f", <{self.open[-1][0]}> from line {self.open[-1][2]} is still open" if self.open else "")); return
+        self.open.pop()
+SHAPES = {"path", "circle", "rect", "line", "polyline", "polygon", "ellipse", "stop", "use"}
+def layout(path, t):
+    l = Layout(path); l.feed(t); l.close()
+    for o in l.open: fault(path, f"<{o[0]}> from line {o[2]} is never closed")
+    if l.answers != 1: fault(path, f"data-answer stands on exactly one block, here {l.answers} times: the app repeats this one for every answer")
+    for s, why in (("big", "nobody would see the question"), ("answer", "nobody would see the answers"), ("img", "nobody would see the picture that is asked for")):
+        if s not in l.shows: fault(path, f"data-show=\"{s}\" is missing: {why}")
+    if "do" not in l.shows: hint(path, "data-show=\"do\" is missing: the child does not read what to do")
+    if not l.says: hint(path, "data-say is missing: the child can not hear the question once more")
+    if re.search(r"[\d.]+[dsl]?vh\b", t): fault(path, "sizes in vh do not work: the page is as high as its content, so it would grow without end. Use px")
+    if re.search(r"position\s*:\s*fixed", t): fault(path, "position: fixed does not work: the page is one part of a longer one. Use absolute inside of a block with position: relative")
 def page(path):
-    """A layout or a style: plain text without anything from the internet."""
-    t = open(path, encoding="utf-8-sig").read()
-    if re.search(r"(src|href)\s*=\s*[\"']?(https?:)?//|@import|url\(\s*[\"']?(https?:)?//|fetch\(|XMLHttpRequest|WebSocket", t, re.I): fault(path, "nothing may be fetched from the internet here")
+    """A layout or a style: plain text. Pictures come out of img/ beside it or from a link, everything else stands in the file itself."""
+    t = open(path, encoding="utf-8-sig").read(); home = os.path.dirname(path); css = path.endswith(".css")
+    def put(m): n = linked(path, html.unescape(m[2])) if m[2].startswith("http") else picture(path, home, m[2][4:]); return f"{m[1]}{'../' if css else ''}img/{n}{m[3]}"
+    t = re.sub(r"(<img\b[^>]*?\ssrc\s*=\s*[\"'])(https?://[^\"']+|img/[^\"']+)([\"'])", put, t)
+    if not re.search(r"@import|@font-face", t, re.I): t = re.sub(r"(url\(\s*[\"']?)(https?://[^\"')\s]+|img/[^\"')\s]+)([\"']?\s*\))", put, t)
+    if os.path.basename(home) == "layouts": layout(path, t)
+    if re.search(r"(src|href)\s*=\s*[\"']?(https?:)?//|@import|url\(\s*[\"']?(https?:)?//|fetch\(|XMLHttpRequest|WebSocket", t, re.I): fault(path, "nothing but a picture may have a link here: <img src=\"https://...\"> or url(https://...)")
     if re.search(r"<script|<[^>]+\son\w+\s*=", t, re.I): fault(path, "scripts are not allowed here. What the page may ask of the app stands in README.md")
     if len(t) > 100_000: fault(path, "is larger than 100 KB")
     return t
@@ -345,7 +432,7 @@ def main():
     check = {"v": FORMAT, "class": grade, "state": state, "sum": sha(t), "subjects": len(subjects), "points": sum(len(s["points"]) for s in subjects), "questions": total}
     if "--check" not in sys.argv:
         if os.path.isdir(OUT): shutil.rmtree(OUT)
-        for p, d in [*files.items(), ("index.json", t), ("check.json", small(check)), *((f"img/{n}", d) for n, d in images.items())]:
+        for p, d in [*files.items(), ("index.json", t), ("check.json", small(check)), *([("links.json", small({k: v for k, v in links.items() if v}))] if links else []), *((f"img/{n}", d) for n, d in images.items())]:
             p = os.path.join(OUT, *p.split("/")); os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, "wb") as f: f.write(d if isinstance(d, bytes) else d.encode("utf-8"))
     print(f"\nEverything is right. Class {grade}, {STATES[state]}: {check['subjects']} subjects, {check['points']} points, {total} questions, {len(images)} pictures.")

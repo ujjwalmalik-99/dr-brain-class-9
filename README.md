@@ -9,9 +9,25 @@ Everything a child of class 9 learns in the app "Dr Brain School" lies in this r
 1. You change files in the branch `main`.
 2. GitHub runs `tools/build.py`. It checks everything: valid files, numbers without a gap, books that match the questions.
 3. Only when nothing is wrong, the finished files go into the branch `live`. **Never touch `live` by hand.** When something is wrong, the children keep the last good state, and the tab *Actions* says in which file and line the mistake is.
-4. At every start the app asks for one tiny file (`check.json`). Only when something changed it fetches the new files, one after the other, and only of points that are open for this child. They stay on the phone and work without internet. A point that was not opened for 7 days is removed from the phone and comes again when the child opens it.
+4. At every start the app asks for one tiny file (`check.json`). Only when something changed it fetches the new files, one after the other, and only of points that are open for this child. They stay on the phone and work without internet.
 
 **Before you say that you are done, run `python tools/build.py --check`.** It needs only Python. Repair every line with `FAULT`. A `note` is advice.
+
+**You have only GitHub and can not run Python?** Then GitHub does it for you: after your commit open the tab *Actions* and wait about a minute. Green: the children get it. Red: open the run, the summary says file, place and what to do. Repair it with the next commit and look again. Nothing broken ever reaches a child, so a red run is no harm, but your change is not in the app until it is green. **Never say "done" while it is red or still running.**
+
+## What is changed where
+
+| The wish | Change |
+|---|---|
+| More, better or other questions | `questions.json` of the point |
+| The book of one point | `book.html` of the point |
+| The look of all books of this class | `style/book.css` |
+| A picture in a book | `<img src="...">` with a file in `img/` or a link |
+| New points | the next free number in the subject |
+| A new subject; name, colour or icon of a subject | `subject.json` |
+| Words for Word Meaning War | the files of the subject `words` |
+
+**Not here, but in the app itself:** how the page of a test looks, the seconds for an answer, stars, ranks and medals, the 3D book with its buttons, the games, the colours of a school, sign-in, settings. When somebody asks you for one of these, say that this repository can not do it. Do not invent new fields: the app ignores what this file does not name, and the check refuses it.
 
 ## The tree
 
@@ -93,26 +109,6 @@ Make the folder `subjects/07-computer/` with `subject.json` and at least one poi
 
 One point is one topic that a child can learn in one or two days. `title` at most 70 letters, simple words. Points that belong together have exactly the same `chapter`.
 
-### How many right answers give a star
-
-Without anything said, the first and the second star ask 120 questions (or half of the point) and need 92 of 100 right, the third asks all and needs 96 of 100. A point may say it itself in `point.json`, or a subject for all its points in `subject.json`:
-
-```json
-{ "title": "States, work and food of India", "chapter": "India", "stars": { "need": 100 }, "all": 180 }
-```
-
-| Name | What the app does |
-|---|---|
-| `stars.need` | the first and the second star: so many right answers give the star. The test ends at once when they are reached, or when they can not be reached any more |
-| `stars.ask` | at most so many questions are asked for it. Without it the whole point |
-| `all` | the third star: so many right answers out of all questions of the point |
-
-With 200 questions and `"need": 100` a child gets the first star with 100 right answers and may make 100 mistakes on the way. The second star asks the questions of the first one again only when there are not enough others.
-
-### When a point opens
-
-3 points of a subject are open at the start. **Every first star, in any open point, opens one more.** Only open points are fetched to the phone.
-
 `questions.json`: a list, **one question in every line**.
 
 ```json
@@ -134,7 +130,6 @@ With 200 questions and `"need": 100` a child gets the first star with 100 right 
 | `idea` | please | the piece of knowledge behind the question |
 | `level` | please | 1 easy, 2 normal, 3 hard |
 | `off` | no | `true`: is not asked any more |
-| `seconds` | no | its own time to answer, 5 to 120 seconds, for a long question. Without it the app takes 5 to 12 seconds, by the length of the text |
 
 ### The tags, and what the app does with them
 
@@ -156,7 +151,7 @@ The tags make the difference between asking and teaching. Give them to every new
 
 ## The book
 
-`book.html` is the whole book of the point: the middle of the pages, everything between the buttons. The app cuts it into pages, turns them in 3D and puts its own buttons around it (Tired, Hide answers, Close, page number). You write simple HTML, no `<html>`, `<head>` or `<body>`, no scripts, nothing from the internet.
+`book.html` is the whole book of the point: the middle of the pages, everything between the buttons. The app cuts it into pages, turns them in 3D and puts its own buttons around it (Tired, Hide answers, Close, page number). You write simple HTML, no `<html>`, `<head>` or `<body>`, no scripts, no links except to pictures.
 
 ```html
 <p class="chapter">India</p>
@@ -193,12 +188,23 @@ What has a finished look:
 | `<small>` | an explanation below a line |
 | `<b>`, `<i>`, `<u>`, `<sub>`, `<sup>`, `<mark>` | in the line, H<sub>2</sub>O |
 | `<h2 class="secret">` | a title that tells the answer: it is hidden together with the answers |
-| `<img src="img/heart.webp">` | a picture out of `img/` of this point, at most 200 KB. Also drawings as `<svg>` right in the text |
+| `<img src="img/heart.webp">` | a picture out of `img/` of this point, at most 200 KB. Also `<img src="https://...">`, see "Pictures", and drawings as `<svg>` right in the text |
 | `<section style="page-break-before: always">` | begins on a new page |
 
 You are free to use your own `style="..."` or a `<style>` in the book: columns, colours, frames. Use the colours of the paper, because the child can choose white, yellow or dark paper: `var(--ink)` writing, `var(--hue)` the subject, `var(--tint)` light area, `var(--soft)` small writing, `var(--line)` lines, `var(--paper)` paper. Sizes only in `em` or `%`. For all books of the class at once: `style/book.css`.
 
 A good book teaches first and lists afterwards: what is it, why, an example, then the table. Say hard things in simple Hindi as well. Whoever has read the book can answer every question of the point.
+
+### Pictures
+
+There are two ways, both work:
+
+1. **A file**: put it into `img/` of the point and write `<img src="img/heart.webp">` (`webp`, `png`, `jpg` or `svg`, at most 200 KB).
+2. **A link**: `<img src="https://example.org/heart.jpg">`. GitHub fetches the picture **once**, makes it smaller when it is heavy (up to 8 MB), and packs it into this class. The phones of the children never ask the other site, and the picture stays when the other site is gone. To take a new version of the picture, change the link, for example by `?2` at its end.
+
+The link must be the address **of the picture itself**. Test: opened in the browser, it shows nothing but the picture. Links to a page with a picture, to Google search, Google Drive, Instagram or Pinterest open a web page, and the check says so. SVG is best: it is only text, sharp on every phone, and an AI can write it itself.
+
+Use only pictures that everybody may use (own drawings, public domain, CC0). A picture from a search is somebody's property. Pictures stand in the book; a question of a test has only text.
 
 ## Words
 
@@ -209,6 +215,34 @@ A good book teaches first and lists afterwards: what is it, why, an example, the
 ```
 
 At least 3 wrong meanings, 5 are better. The same rules of the numbers: new words go to the end of their letter, never in between. X, Y and Z lie together in `x.json`.
+
+## Safety: what must never be removed, and what must never come in
+
+**Never remove or change**
+
+| What | What would happen |
+|---|---|
+| the numbers `n`, `001-` and what they stand for | the memory of every child points to them: stars, weak questions, the place in the book. **The check sees gaps, but it can not see that a number got another meaning** |
+| a question or a point that is there | the same. `"off": true` ends a question, everything else is improved in its place |
+| `id` and `series` in `subject.json` | all children of this class begin the subject anew, and their stars and rank score in it are gone |
+| `right`, `wrong` | without them there is no question. The check refuses it |
+| `<ans>` and `q="..."` in a book | without `<ans>` *Hide answers* hides nothing, without `q` the block can not be pinned and the question comes a second time at the end |
+| `kind`, `id` of the subject `words` | Word Meaning War loses its words |
+| `class.json` | the app no longer knows which class and state this is |
+| `tools/build.py` and `.github/` | then nothing is checked any more, or nothing reaches the phones |
+| the branch `live` | it is made by GitHub. What you write there is gone after the next change |
+
+**Never put in**
+
+- Names, photos, phone numbers or addresses of children, teachers or schools. This repository can be read by everybody.
+- Passwords, keys, links that collect data.
+- Scripts, `onclick`, `<iframe>`, `<video>`, `<a>`, and links to websites. The only link that is allowed is one to a picture.
+- Fixed colours for writing in a book (`color: black`): on dark paper nobody could read it. Use the colours of the paper.
+- Sizes in `px` or `vh` for writing in a book: the child chooses the size of the letters itself.
+- Pictures or texts that belong to somebody else.
+- Hundreds of changed files in one commit when a few would do: every changed point is loaded again by every phone.
+
+Something went wrong all the same? In GitHub open the last commit and choose *Revert*. After the green run the children have the old state again. Never repair by deleting.
 
 ## Working in steps
 
